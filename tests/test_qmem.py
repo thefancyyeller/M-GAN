@@ -84,3 +84,33 @@ def test_mlae_beats_classical_at_equal_budget(rng):
         q_err.append(abs(est - a))
         c_err.append(abs(classical_estimate(a, uses, rng) - a))
     assert np.median(q_err) < np.median(c_err)
+
+
+# --- IQAE (ported from the partner's amplitude_estimation notebook) ----------
+
+from qmem import iqae_count, iqae_exists  # noqa: E402
+
+
+def test_iqae_count_resolves_exact_count(rng):
+    n, m = 256, 5
+    values = np.zeros(n)
+    values[rng.choice(n, m, replace=False)] = 1.0
+    oracle = CountingOracle(values)
+    res = iqae_count(oracle, 0.5, rng, shots=32)
+    assert res.decided
+    assert res.a_lower * n - 1e-6 <= m <= res.a_upper * n + 1e-6
+    assert (res.a_upper - res.a_lower) * n <= 1.0 + 1e-6
+    assert oracle.queries == res.queries == sum(32 * (k + 1) for k in res.ks)
+    assert res.queries_2k1 == sum(32 * (2 * k + 1) for k in res.ks)
+
+
+def test_iqae_exists_decides_and_is_cheaper_than_counting(rng):
+    n, m = 1024, 2
+    values = np.zeros(n)
+    values[rng.choice(n, m, replace=False)] = 1.0
+    yes, res_yes = iqae_exists(CountingOracle(values), 0.5, rng)
+    assert yes is True and res_yes.decided
+    res_cnt = iqae_count(CountingOracle(values), 0.5, rng)
+    assert res_yes.queries < res_cnt.queries
+    no, res_no = iqae_exists(CountingOracle(np.zeros(n)), 0.5, rng)
+    assert no is False and res_no.decided

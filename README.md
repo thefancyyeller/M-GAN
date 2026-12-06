@@ -30,3 +30,16 @@ k-maxima, amplitude estimation) with a shared query counter; `research/`
 holds the experiments; `docs/research/` holds the literature reviews,
 `PLAN.md` and `REPORT.md` (the findings).  The Qiskit cross-check uses a
 separate venv at `D:\M-GAN\venv-q` (qiskit 2.6.2, qiskit-aer 0.18.4).
+
+### Merged from branch `iqae` (partner)
+
+`mgan/memory.py` is now the paper's incremental-EM memory with histogram
+prior (defaults retuned: feature 256, z 16, width 64, k 128, λ 0.01); the
+earlier nearest-slot memory is kept as `mgan.NearestSlotMemory`, which the
+research scripts use so the checkpoint behind them still loads.
+`amplitude_estimation/sample.ipynb` (IQAE with a coherent QRAM Hamming
+oracle, PennyLane) and `memorygan_qae.ipynb` (IQAE neighbour-count
+discriminator) are the partner's notebooks and are unchanged. `qmem/iqae.py`
+is that IQAE on the shared query counter; experiment 1 now compares binary
+search, BBHT and IQAE on synthetic and real rows
+(`docs/research/05-iqae-vs-search.md`).

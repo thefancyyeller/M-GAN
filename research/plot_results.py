@@ -44,8 +44,10 @@ def fig_exp1() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     for ax, source in zip(axes, ("synthetic", "real")):
         for m, style in ((1, "-"), (16, "--")):
-            for method, colour, label in (("bbht", SERIES["quantum"], "BBHT (quantum)"),
-                                          ("random_probe", SERIES["classical"], "random probe (classical)")):
+            for method, colour, label in (("bbht", SERIES["quantum"], "BBHT, finds a slot (ours)"),
+                                          ("random_probe", SERIES["classical"], "random probe (classical)"),
+                                          ("iqae_exists", SERIES["aqua"], "IQAE, decides M>=1 (partner)"),
+                                          ("iqae_count", SERIES["yellow"], "IQAE, exact count (partner)")):
                 pts = sorted((int(r["N"]), float(r["mean_queries"])) for r in rows
                              if r["source"] == source and int(r["M"]) == m and r["method"] == method)
                 ax.plot([p[0] for p in pts], [p[1] for p in pts], style, color=colour,
@@ -56,9 +58,10 @@ def fig_exp1() -> None:
         ax.set_yscale("log", base=2)
         ax.set_xlabel("slots N")
         ax.set_title(f"{source} values", color=INK, loc="left")
-    axes[0].set_ylabel("mean oracle queries to find a marked slot")
-    axes[1].legend(loc="upper left", fontsize=8)
-    fig.suptitle("E1  Threshold search: queries vs N (M marked slots)", color=INK, x=0.01, ha="left")
+    axes[0].set_ylabel("mean oracle queries (log2)")
+    axes[1].legend(loc="upper left", fontsize=7, ncol=2)
+    fig.suptitle("E1  Threshold search: binary vs BBHT vs IQAE, queries vs N (M marked slots)",
+                 color=INK, x=0.01, ha="left")
     save(fig, "fig_exp1_threshold.png")
 
 

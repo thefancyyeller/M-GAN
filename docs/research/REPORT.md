@@ -1,6 +1,6 @@
 # Can quantum search improve the memoryGAN memory? Results
 
-Branch `research/quantum-memory`, 2026-11-17. Question: can Grover search,
+Branch `research/quantum-memory`, 2026-11-17; E1 extended on 2026-12-06 with the partner's IQAE (branch `iqae`, merged). Question: can Grover search,
 Dürr–Høyer minimum finding or amplitude estimation improve the memoryGAN
 memory (`mgan/memory.py`) in query complexity, shown in isolated
 sub-problems rather than end-to-end training. Everything below is an exact
@@ -42,6 +42,13 @@ hypotheses and accounting: `PLAN.md`.
    therefore interesting as *exact, worst-case, preprocessing-free* bounds,
    and as the only sublinear option for the top-16 set on this data.
 
+6. **Counting is not searching (partner's IQAE, E1).** The partner's
+   iterative amplitude estimation, put on the same oracle and asked E1's
+   question, decides "is any slot above the threshold" in ≈ 23·√(N/M)
+   queries (16× BBHT at N = 4096, M = 1) and resolves the exact count in
+   1.2–8.4·N, more than a scan. Its place is the neighbour-count
+   discriminator it was written for, not the memory's fetch steps.
+
 Everything quantum is **conditional on QRAM-style access** to the keys
 (report 04 §c): without it, building the oracle costs N·D gates per query and
 no speedup survives. The memory is rewritten every step, so the keys must be
@@ -78,20 +85,55 @@ classical draw from the softmax. State preparation is reported separately.
 
 ### E1 Threshold search ([`fig_exp1_threshold.png`](figures/fig_exp1_threshold.png), `exp1_threshold.csv`)
 
+Three families on the same oracle: *binary* (classical scan and random probe),
+*ours* (BBHT, returns a marked index) and the *partner's* IQAE from branch
+`iqae` (`qmem/iqae.py`, port of `amplitude_estimation/sample.ipynb` §4; ideal-device
+statistics, 32 shots per round, α = 0.05), run two ways: stopped as soon as its
+confidence interval excludes zero ("some slot is above the threshold") and run to
+the notebook's default precision of ±0.5 slots (the exact count M).
+
 Mean oracle queries, 200 trials per cell, real memory rows:
 
-| N | M | BBHT | random probe | scan | √(N/M) |
-|---|---|---|---|---|---|
-| 256 | 1 | 25.7 | 250 | 126 | 16 |
-| 1024 | 1 | 54.6 | 956 | 497 | 32 |
-| 4096 | 1 | 105 | 4030 | 1998 | 64 |
-| 4096 | 2 | 70.6 | 1897 | 1328 | 45 |
-| 4096 | 16 | 25.0 | 222 | 238 | 16 |
+| N | M | BBHT (ours) | IQAE, decides M ≥ 1 | IQAE, exact count | random probe | scan | √(N/M) |
+|---|---|---|---|---|---|---|---|
+| 256 | 1 | 25.9 | 544 | 1180 | 227 | 125 | 16 |
+| 1024 | 1 | 52.4 | 904 | 2635 | 950 | 470 | 32 |
+| 4096 | 1 | 94.1 | 1483 | 4943 | 4198 | 2038 | 64 |
+| 4096 | 2 | 68.9 | 1217 | 6002 | 1970 | 1395 | 45 |
+| 4096 | 16 | 26.5 | 560 | 18160 | 222 | 236 | 16 |
 
-BBHT = (1.5–1.7)·√(N/M), success 100%; log-log slope 0.5 against 1.0. Synthetic
-and real rows agree to within noise, so the result does not depend on the
-similarity distribution. This is the `write` rule's same-label neighbour
-fetch.
+Synthetic rows (planted marks):
+
+| N | M | BBHT (ours) | IQAE, decides M ≥ 1 | IQAE, exact count | random probe | scan | √(N/M) |
+|---|---|---|---|---|---|---|---|
+| 256 | 1 | 25.4 | 528 | 1199 | 241 | 124 | 16 |
+| 1024 | 1 | 53.4 | 922 | 2677 | 1012 | 538 | 32 |
+| 4096 | 1 | 101.7 | 1479 | 5020 | 3895 | 1971 | 64 |
+| 4096 | 2 | 67.6 | 1216 | 6106 | 1963 | 1354 | 45 |
+| 4096 | 16 | 26.0 | 562 | 17707 | 238 | 222 | 16 |
+
+* **BBHT** = (1.5–1.7)·√(N/M), success 100%; log-log slope 0.5 against 1.0.
+  This is the `write` rule's same-label neighbour fetch.
+* **IQAE as a decision** also scales as √(N/M) (it is amplitude amplification
+  underneath) but with constant ≈ 23–35 instead of 1.6: 16–21× BBHT at
+  N = 4096, because every Grover power is repeated for 32 shots and the stop is
+  driven by a Chernoff–Hoeffding interval rather than by checking one measured
+  index. It beats random probing only at N = 4096 for M ≤ 4.
+* **IQAE as a count** costs 1.2–8.4·N at N = 4096, always more than the scan,
+  and *grows* with M (more Grover powers are needed to pin a larger count to
+  ±0.5). Success 100% (one cell 99.5%, inside α).
+* In the notebook's own accounting (2k + 1 predicate evaluations per shot,
+  because its state preparation computes the flag inside A and Q uses A twice)
+  every IQAE figure is ≈ 1.9× higher (`mean_queries_2k1` in the CSV).
+* Synthetic and real rows agree to within noise for all five methods, so none
+  of this depends on the similarity distribution.
+
+Conclusion: for *finding* a slot the search algorithm is the right primitive;
+IQAE answers a different question (how many slots), which the memory only
+needs where a count *is* the output, i.e. the partner's neighbour-count
+discriminator (`memorygan_qae.ipynb`), and there its cost is per shot. The two
+lines of work are complementary rather than competing; details and notes for
+the partner in [`05-iqae-vs-search.md`](05-iqae-vs-search.md).
 
 ### E2 Nearest slot and exact top-16 under a budget ([`fig_exp2_budget.png`](figures/fig_exp2_budget.png), `exp2_budget.csv`)
 
