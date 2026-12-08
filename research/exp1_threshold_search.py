@@ -1,19 +1,25 @@
-"""Experiment 1: find a slot above a similarity threshold, three families of method.
+"""Experiment 1: find a slot above a similarity threshold.
 
 The ``write`` rule needs "a slot with the same label whose similarity beats
 a threshold"; ``lookup`` can be phrased the same way.  With M of N slots
-marked, classical random probing needs N/M expected queries, a scan N/M as
-well (random order) with worst case N; BBHT needs O(sqrt(N/M)).
+marked, classical random probing needs N/M expected queries, a scan N/(M+1)
+in expectation with worst case N; Grover-type search needs O(sqrt(N/M)).
 
-Methods (all charged through the same ``CountingOracle``):
-  binary (classical)  scan, random_probe
-  ours (search)       bbht            returns a marked index
-  partner (counting)  iqae_exists     IQAE stopped as soon as the interval says "M >= 1"
-                      iqae_count      IQAE run to +-0.5 slots, i.e. the exact M
-                      Both are the IQAE of amplitude_estimation/sample.ipynb on
-                      ideal-device statistics, 32 shots per round, alpha 0.05.
-                      IQAE returns a count, never an index, so "success" means
-                      the right decision / the right count.
+One task for every method: return the index of a marked slot.  Success is
+"the returned index is marked"; the cost is oracle queries charged through
+the same ``CountingOracle`` (one predicate evaluation or one phase flip each).
+None of the methods is told M.
+
+  binary (classical)  scan          read slots in random order, stop at the first hit
+                      random_probe  probe uniformly at random, stop at the first hit
+  ours                bbht          Boyer-Brassard-Hoyer-Tapp: Grover with the iteration
+                                    count grown geometrically, one verification query
+                                    per measurement
+  partner's           iqae_find     the IQAE of amplitude_estimation/sample.ipynb with
+                                    the index register read out: Grover powers on IQAE's
+                                    schedule, 32 shots per power, stop at the first shot
+                                    whose flag reads "marked" and return its index.
+                                    k + 1 queries per shot.
 
 Two problem sources:
   synthetic  random values, M marked slots planted (controls N and M exactly)
@@ -21,8 +27,9 @@ Two problem sources:
              subsampled to N, threshold = the (M+1)-th largest similarity so
              exactly M slots are marked
 
-Writes exp1_threshold.csv with mean / p95 queries and success per cell; for
-the IQAE rows ``mean_queries_2k1`` is the notebook's own (2k+1)-per-shot count.
+Writes exp1_threshold.csv: source, N, M, method, iterations (mean oracle
+queries over the trials).  Every run must return a marked slot; the script
+asserts this rather than reporting a success rate.
 
     python research/exp1_threshold_search.py [--trials 200]
 """
@@ -33,12 +40,12 @@ import csv
 import numpy as np
 
 from common import out_path, real_similarity_rows, subsample_slots
-from qmem import (CountingOracle, bbht_search, iqae_count, iqae_exists, linear_scan_threshold,
+from qmem import (CountingOracle, bbht_search, iqae_find, linear_scan_threshold,
                   random_probe_threshold)
 
 NS = (64, 256, 1024, 4096)
 MS = (1, 2, 4, 16, 64)
-METHODS = ("scan", "random_probe", "bbht", "iqae_exists", "iqae_count")
+METHODS = ("scan", "random_probe", "bbht", "iqae_find")
 SHOTS = 32
 
 
@@ -57,7 +64,7 @@ def instance(source: str, n: int, m: int, rng: np.random.Generator,
 
 def run(method: str, oracle: CountingOracle, threshold: float, m: int,
         rng: np.random.Generator) -> tuple[bool, int]:
-    """Run one method; return (success, queries in the notebook's 2k+1 convention or 0)."""
+    """Run one method; return (returned slot is marked, queries in the notebook's 2k+1 convention or 0)."""
     values = oracle.values
     if method == "bbht":
         i = bbht_search(oracle, threshold, rng)
@@ -68,11 +75,8 @@ def run(method: str, oracle: CountingOracle, threshold: float, m: int,
     if method == "scan":
         i = linear_scan_threshold(oracle, threshold, rng)
         return i is not None and values[i] > threshold, 0
-    if method == "iqae_exists":
-        answer, res = iqae_exists(oracle, threshold, rng, shots=SHOTS)
-        return answer is True, res.queries_2k1
-    res = iqae_count(oracle, threshold, rng, shots=SHOTS)
-    return res.decided and abs(res.a * oracle.n - m) <= 0.5 + 1e-6, res.queries_2k1
+    i, res = iqae_find(oracle, threshold, rng, shots=SHOTS)
+    return i is not None and values[i] > threshold, res.queries_2k1
 
 
 def main(trials: int) -> None:
@@ -81,8 +85,7 @@ def main(trials: int) -> None:
     out = out_path("exp1_threshold.csv")
     with out.open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["source", "N", "M", "method", "mean_queries", "p95_queries", "success",
-                    "sqrt_N_over_M", "mean_queries_2k1"])
+        w.writerow(["source", "N", "M", "method", "iterations"])
         for source in ("synthetic", "real"):
             for n in NS:
                 for m in MS:
@@ -100,15 +103,12 @@ def main(trials: int) -> None:
                             q2k1[method].append(alt)
                             ok[method] += int(hit)
                     for method in METHODS:
-                        qs = queries[method]
-                        w.writerow([source, n, m, method, f"{np.mean(qs):.2f}",
-                                    f"{np.percentile(qs, 95):.1f}", f"{ok[method] / trials:.3f}",
-                                    f"{np.sqrt(n / m):.2f}",
-                                    f"{np.mean(q2k1[method]):.2f}" if method.startswith("iqae") else ""])
-                    print(f"{source:9s} N={n:5d} M={m:3d}  probe {np.mean(queries['random_probe']):8.1f}"
+                        assert ok[method] == trials, (source, n, m, method, ok[method])   # every run must find a slot
+                        w.writerow([source, n, m, method, f"{np.mean(queries[method]):.2f}"])
+                    print(f"{source:9s} N={n:5d} M={m:3d}  scan {np.mean(queries['scan']):8.1f}"
+                          f"  probe {np.mean(queries['random_probe']):8.1f}"
                           f"  bbht {np.mean(queries['bbht']):7.1f}"
-                          f"  iqae_exists {np.mean(queries['iqae_exists']):9.1f}"
-                          f"  iqae_count {np.mean(queries['iqae_count']):10.1f}"
+                          f"  iqae_find {np.mean(queries['iqae_find']):8.1f}"
                           f"  sqrt(N/M)={np.sqrt(n / m):6.1f}")
     print(f"-> {out}")
 

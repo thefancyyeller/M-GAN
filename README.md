@@ -40,6 +40,8 @@ research scripts use so the checkpoint behind them still loads.
 `amplitude_estimation/sample.ipynb` (IQAE with a coherent QRAM Hamming
 oracle, PennyLane) and `memorygan_qae.ipynb` (IQAE neighbour-count
 discriminator) are the partner's notebooks and are unchanged. `qmem/iqae.py`
-is that IQAE on the shared query counter; experiment 1 now compares binary
-search, BBHT and IQAE on synthetic and real rows
+is that IQAE on the shared query counter, plus `iqae_find`, the same IQAE
+with the index register read out so it returns a marked slot; experiment 1
+is one task, "return a marked slot", for scan, random probe, BBHT (ours) and
+IQAE-find (partner's) on synthetic and real rows
 (`docs/research/05-iqae-vs-search.md`).

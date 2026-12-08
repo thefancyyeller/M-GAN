@@ -1,6 +1,6 @@
 # Can quantum search improve the memoryGAN memory? Results
 
-Branch `research/quantum-memory`, 2026-11-17; E1 extended on 2026-12-06 with the partner's IQAE (branch `iqae`, merged). Question: can Grover search,
+Branch `research/quantum-memory`, 2026-11-17; E1 re-run on 2026-12-07 as a single slot-finding task including the partner's IQAE (branch `iqae`, merged) with its index register read out. Question: can Grover search,
 Dürr–Høyer minimum finding or amplitude estimation improve the memoryGAN
 memory (`mgan/memory.py`) in query complexity, shown in isolated
 sub-problems rather than end-to-end training. Everything below is an exact
@@ -42,12 +42,14 @@ hypotheses and accounting: `PLAN.md`.
    therefore interesting as *exact, worst-case, preprocessing-free* bounds,
    and as the only sublinear option for the top-16 set on this data.
 
-6. **Counting is not searching (partner's IQAE, E1).** The partner's
-   iterative amplitude estimation, put on the same oracle and asked E1's
-   question, decides "is any slot above the threshold" in ≈ 23·√(N/M)
-   queries (16× BBHT at N = 4096, M = 1) and resolves the exact count in
-   1.2–8.4·N, more than a scan. Its place is the neighbour-count
-   discriminator it was written for, not the memory's fetch steps.
+6. **IQAE-find is a 3× slower BBHT (partner's IQAE, E1).** The partner's
+   iterative amplitude estimation cannot return a slot as written; with the
+   index register read out at the first "marked" shot it can, and then it is
+   Grover search on IQAE's power schedule. On the same oracle and task it
+   finds a marked slot in ≈ 4.7·√(N/M) queries against BBHT's 1.5–1.7·√(N/M):
+   same scaling, 2.9–3.7× the cost, 100% success. Both beat the classical
+   scan and random probe once N/M ≳ 16. IQAE's own strength, the count, is
+   not exercised by this task.
 
 Everything quantum is **conditional on QRAM-style access** to the keys
 (report 04 §c): without it, building the oracle costs N·D gates per query and
@@ -83,57 +85,64 @@ classical draw from the softmax. State preparation is reported separately.
 
 ## Results
 
-### E1 Threshold search ([`fig_exp1_threshold.png`](figures/fig_exp1_threshold.png), `exp1_threshold.csv`)
+### E1 Find a marked slot ([`fig_exp1_threshold.png`](figures/fig_exp1_threshold.png), `exp1_threshold.csv`)
 
-Three families on the same oracle: *binary* (classical scan and random probe),
-*ours* (BBHT, returns a marked index) and the *partner's* IQAE from branch
-`iqae` (`qmem/iqae.py`, port of `amplitude_estimation/sample.ipynb` §4; ideal-device
-statistics, 32 shots per round, α = 0.05), run two ways: stopped as soon as its
-confidence interval excludes zero ("some slot is above the threshold") and run to
-the notebook's default precision of ±0.5 slots (the exact count M).
+One task for every method: return the index of a slot whose similarity beats
+the threshold, with M of N slots marked and M unknown to the method. Success is
+"the returned slot is marked"; cost is oracle queries on the shared
+`CountingOracle`. Four methods: *binary* (classical scan in random order and
+uniform random probing, both stopping at the first hit), *ours* (BBHT: Grover
+with the iteration count grown geometrically, one verification query per
+measurement) and the *partner's* IQAE from branch `iqae` turned into a search,
+`iqae_find` (`qmem/iqae.py`): IQAE's Grover-power schedule (`find_next_k`,
+32 shots per power, Chernoff–Hoeffding interval updates on rounds with no hit),
+measuring the index register with the flag qubit and stopping at the first shot
+whose flag reads "marked". Charged k + 1 queries per shot taken, the same unit as
+BBHT's j + 1 per attempt; the notebook's 2k + 1 figure is in the CSV
+(≈ 1.5× higher).
 
-Mean oracle queries, 200 trials per cell, real memory rows:
+Mean oracle queries to a marked slot, 200 trials per cell, real memory rows:
 
-| N | M | BBHT (ours) | IQAE, decides M ≥ 1 | IQAE, exact count | random probe | scan | √(N/M) |
+| N | M | BBHT (ours) | IQAE-find (partner) | random probe | scan | √(N/M) | IQAE-find / BBHT |
 |---|---|---|---|---|---|---|---|
-| 256 | 1 | 25.9 | 544 | 1180 | 227 | 125 | 16 |
-| 1024 | 1 | 52.4 | 904 | 2635 | 950 | 470 | 32 |
-| 4096 | 1 | 94.1 | 1483 | 4943 | 4198 | 2038 | 64 |
-| 4096 | 2 | 68.9 | 1217 | 6002 | 1970 | 1395 | 45 |
-| 4096 | 16 | 26.5 | 560 | 18160 | 222 | 236 | 16 |
+| 256 | 1 | 24.1 | 89 | 232 | 124 | 16 | 3.7 |
+| 1024 | 1 | 51.3 | 173 | 941 | 492 | 32 | 3.4 |
+| 4096 | 1 | 94.7 | 299 | 3953 | 2010 | 64 | 3.2 |
+| 4096 | 2 | 70.6 | 218 | 1927 | 1329 | 45 | 3.1 |
+| 4096 | 16 | 25.1 | 92 | 241 | 235 | 16 | 3.7 |
+| 4096 | 64 | 13.8 | 44 | 61 | 67 | 8 | 3.2 |
 
 Synthetic rows (planted marks):
 
-| N | M | BBHT (ours) | IQAE, decides M ≥ 1 | IQAE, exact count | random probe | scan | √(N/M) |
+| N | M | BBHT (ours) | IQAE-find (partner) | random probe | scan | √(N/M) | IQAE-find / BBHT |
 |---|---|---|---|---|---|---|---|
-| 256 | 1 | 25.4 | 528 | 1199 | 241 | 124 | 16 |
-| 1024 | 1 | 53.4 | 922 | 2677 | 1012 | 538 | 32 |
-| 4096 | 1 | 101.7 | 1479 | 5020 | 3895 | 1971 | 64 |
-| 4096 | 2 | 67.6 | 1216 | 6106 | 1963 | 1354 | 45 |
-| 4096 | 16 | 26.0 | 562 | 17707 | 238 | 222 | 16 |
+| 256 | 1 | 25.0 | 89 | 281 | 124 | 16 | 3.6 |
+| 1024 | 1 | 54.0 | 172 | 965 | 481 | 32 | 3.2 |
+| 4096 | 1 | 102.7 | 297 | 4114 | 2156 | 64 | 2.9 |
+| 4096 | 2 | 68.9 | 235 | 1991 | 1503 | 45 | 3.4 |
+| 4096 | 16 | 25.8 | 92 | 275 | 224 | 16 | 3.6 |
+| 4096 | 64 | 12.7 | 45 | 59 | 61 | 8 | 3.5 |
 
-* **BBHT** = (1.5–1.7)·√(N/M), success 100%; log-log slope 0.5 against 1.0.
+* **Success is 1.000 in every cell for every method** (all four return a
+  verified or flag-confirmed marked slot).
+* **BBHT** = (1.5–1.7)·√(N/M): log-log slope 0.5 against the classical 1.0.
   This is the `write` rule's same-label neighbour fetch.
-* **IQAE as a decision** also scales as √(N/M) (it is amplitude amplification
-  underneath) but with constant ≈ 23–35 instead of 1.6: 16–21× BBHT at
-  N = 4096, because every Grover power is repeated for 32 shots and the stop is
-  driven by a Chernoff–Hoeffding interval rather than by checking one measured
-  index. It beats random probing only at N = 4096 for M ≤ 4.
-* **IQAE as a count** costs 1.2–8.4·N at N = 4096, always more than the scan,
-  and *grows* with M (more Grover powers are needed to pin a larger count to
-  ±0.5). Success 100% (one cell 99.5%, inside α).
-* In the notebook's own accounting (2k + 1 predicate evaluations per shot,
-  because its state preparation computes the flag inside A and Q uses A twice)
-  every IQAE figure is ≈ 1.9× higher (`mean_queries_2k1` in the CSV).
-* Synthetic and real rows agree to within noise for all five methods, so none
-  of this depends on the similarity distribution.
+* **IQAE-find** = (4.5–5.7)·√(N/M): the same slope, 2.9–3.7× BBHT at every
+  N and M. The gap is the schedule, not the primitive: IQAE's first round is
+  32 shots at k = 0 (32 random probes), it keeps a power for 32 shots before
+  moving on, and `find_next_k` chooses powers to shrink a confidence interval
+  rather than to push the hit probability toward ½ as BBHT's random j does.
+* **Against the classical baselines** both quantum methods win once
+  N/M ≳ 16; at N/M ≤ 16 (e.g. N = 64, M = 16 or N = 256, M = 64) all four
+  cost about 3–4 queries and nothing is gained.
+* Synthetic and real rows agree to within noise, so none of this depends on
+  the similarity distribution.
 
-Conclusion: for *finding* a slot the search algorithm is the right primitive;
-IQAE answers a different question (how many slots), which the memory only
-needs where a count *is* the output, i.e. the partner's neighbour-count
-discriminator (`memorygan_qae.ipynb`), and there its cost is per shot. The two
-lines of work are complementary rather than competing; details and notes for
-the partner in [`05-iqae-vs-search.md`](05-iqae-vs-search.md).
+Conclusion: on the memory's fetch task the two quantum methods are the same
+algorithm family with different tuning, and BBHT's tuning is 3× better. The
+counting ability that distinguishes IQAE is not used by this task; see
+[`05-iqae-vs-search.md`](05-iqae-vs-search.md) for the conversion and notes
+for the partner.
 
 ### E2 Nearest slot and exact top-16 under a budget ([`fig_exp2_budget.png`](figures/fig_exp2_budget.png), `exp2_budget.csv`)
 

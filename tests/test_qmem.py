@@ -88,7 +88,7 @@ def test_mlae_beats_classical_at_equal_budget(rng):
 
 # --- IQAE (ported from the partner's amplitude_estimation notebook) ----------
 
-from qmem import iqae_count, iqae_exists  # noqa: E402
+from qmem import iqae_count, iqae_exists, iqae_find  # noqa: E402
 
 
 def test_iqae_count_resolves_exact_count(rng):
@@ -114,3 +114,21 @@ def test_iqae_exists_decides_and_is_cheaper_than_counting(rng):
     assert res_yes.queries < res_cnt.queries
     no, res_no = iqae_exists(CountingOracle(np.zeros(n)), 0.5, rng)
     assert no is False and res_no.decided
+
+
+def test_iqae_find_returns_a_marked_slot_with_matching_accounting(rng):
+    n, m = 1024, 3
+    values = np.zeros(n)
+    marked = rng.choice(n, m, replace=False)
+    values[marked] = 1.0
+    oracle = CountingOracle(values)
+    i, res = iqae_find(oracle, 0.5, rng, shots=32)
+    assert i is not None and i in set(marked.tolist())
+    assert res.decided and oracle.queries == res.queries
+    # every round but the last costs 32 (k+1); the last costs j (k+1) for some 1 <= j <= 32
+    full = sum(32 * (k + 1) for k in res.ks[:-1])
+    last = res.queries - full
+    assert 1 * (res.ks[-1] + 1) <= last <= 32 * (res.ks[-1] + 1)
+    # no marked slot: gives up at the budget with None
+    none, res_none = iqae_find(CountingOracle(np.zeros(n)), 0.5, rng, max_queries=2000)
+    assert none is None and not res_none.decided and res_none.queries >= 2000

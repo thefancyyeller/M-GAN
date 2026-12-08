@@ -40,29 +40,25 @@ def save(fig, name: str) -> None:
 
 
 def fig_exp1() -> None:
+    """Four separate figures: {synthetic, real} x {M = 1, M = 16}, one legend each."""
     rows = read("exp1_threshold.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
-    for ax, source in zip(axes, ("synthetic", "real")):
-        for m, style in ((1, "-"), (16, "--")):
-            for method, colour, label in (("bbht", SERIES["quantum"], "BBHT, finds a slot (ours)"),
-                                          ("random_probe", SERIES["classical"], "random probe (classical)"),
-                                          ("iqae_exists", SERIES["aqua"], "IQAE, decides M>=1 (partner)"),
-                                          ("iqae_count", SERIES["yellow"], "IQAE, exact count (partner)")):
-                pts = sorted((int(r["N"]), float(r["mean_queries"])) for r in rows
+    for source in ("synthetic", "real"):
+        for m in (1, 16):
+            fig, ax = plt.subplots(figsize=(5.5, 4))
+            for method, colour, label in (("bbht", SERIES["quantum"], "BBHT"),
+                                          ("iqae_find", SERIES["aqua"], "IQAE-find"),
+                                          ("random_probe", SERIES["classical"], "Random probe"),
+                                          ("scan", SERIES["yellow"], "Scan")):
+                pts = sorted((int(r["N"]), float(r["iterations"])) for r in rows
                              if r["source"] == source and int(r["M"]) == m and r["method"] == method)
-                ax.plot([p[0] for p in pts], [p[1] for p in pts], style, color=colour,
-                        label=f"{label}, M={m}")
-        ns = np.array([64, 256, 1024, 4096])
-        ax.plot(ns, ns, ":", color="#898781", linewidth=1, label="N")
-        ax.set_xscale("log", base=2)
-        ax.set_yscale("log", base=2)
-        ax.set_xlabel("slots N")
-        ax.set_title(f"{source} values", color=INK, loc="left")
-    axes[0].set_ylabel("mean oracle queries (log2)")
-    axes[1].legend(loc="upper left", fontsize=7, ncol=2)
-    fig.suptitle("E1  Threshold search: binary vs BBHT vs IQAE, queries vs N (M marked slots)",
-                 color=INK, x=0.01, ha="left")
-    save(fig, "fig_exp1_threshold.png")
+                ax.plot([p[0] for p in pts], [p[1] for p in pts], "-", color=colour, label=label)
+            ax.set_xscale("log", base=2)
+            ax.set_yscale("log", base=2)
+            ax.set_xlabel("Memory slots (N)")
+            ax.set_ylabel("Iterations required")
+            ax.set_title(f"Search for Marked Slots ({source.capitalize()}, M = {m})", color=INK)
+            ax.legend(loc="upper left", fontsize=8)
+            save(fig, f"fig_exp1_{source}_m{m}.png")
 
 
 def fig_exp2() -> None:
